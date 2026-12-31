@@ -824,20 +824,27 @@ function iframe_map_handler(s,t=null){
 		if (s == w)popup.openPopup();
 	});
 	
-	if(!RT_dt.data.gtfsId){
+	/** Fallback: straight lines between consecutive stops. */
+	function drawStopLine(){
 		L.polyline(points, {
             color: 'red',    // Line color
             weight: 4,        // Line width
             opacity: 0.5      // Line opacity
         	}).addTo(map);
+	}
+
+	if(!RT_dt.data.gtfsId){
+		drawStopLine();
 		return;
 	}
 
+	// Circular routes use the legacy "OI" / "IO" bound, while the waypoint file
+	// name only takes a single direction letter.
+	var dir = String(RT_dt.data.bound[RT_dt.data.co[0]] || "O").charAt(0);
 
-	fetch(`https://hkbus.github.io/route-waypoints/${RT_dt.data.gtfsId}-${RT_dt.data.bound[RT_dt.data.co[0]]}.json`).then(g=>g.json()).then(g=>{
+	fetch(`https://hkbus.github.io/route-waypoints/${RT_dt.data.gtfsId}-${dir}.json`).then(g=>g.json()).then(g=>{
 		try{
 			g.features[0].geometry.coordinates.forEach(w=>{
-				//console.log(w);
 			L.polyline(w.map(g=>[g[1],g[0]]), {
 					color: 'red',    // Line color
 					weight: 4,        // Line width
@@ -847,12 +854,12 @@ function iframe_map_handler(s,t=null){
 			)
 		}catch(error){
 			console.log("Draw ERR: ",error);
-			L.polyline(points, {
-            color: 'red',    // Line color
-            weight: 4,        // Line width
-            opacity: 0.5      // Line opacity
-        	}).addTo(map);
+			drawStopLine();
 		}
+	}).catch(error=>{
+		// no waypoint file for this route (e.g. no tdRouteId match) -> stop points
+		console.log("Draw ERR: ",error);
+		drawStopLine();
 	})
 	
 }

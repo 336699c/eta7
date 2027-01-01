@@ -214,10 +214,138 @@ function noteUpdate() {
     }, SYNC_DELAY);
 }
 
+
+/** Full detail block for one stop: every bus the operator reports right now. */
+function detailHtml(stopId, res) {
+    var rows = (res && res.data && res.data.response) || [];
+    var head = '<div class="kmbeta-h">🚌 ' + esc(stopId) +
+        (res && res.data && res.data.generated ? ' · ' + new Date(res.data.generated).toLocaleTimeString() : '') +
+        (res && res.cached ? ' · 快取' : '') + '</div>';
+    if (!rows.length) return head + '<div class="kmbeta dim">暫無班次</div>';
+    return head + rows.map(function (item) {
+        var d = describe(item);
+        return '<div class="kmbeta"><b>' + esc(d.main) + '</b>' +
+            '<span class="kmbeta-dis">' + distance(item.dis) + '</span>' +
+            '<small class="kmbeta-meta">' + esc(d.meta) + '</small></div>';
+    }).join("");
+}
+
+function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+    });
+}
+
+/**
+ * C mode: the user pressed one stop, fetch its official ETA once.
+ * @param {string} stopId - eta6 stop id
+ * @param {string} [targetId] - element id to render into, default off_stop_<id>
+ * @return {Promise<Object>}
+ */
+function probe(stopId, targetId) {
+    var box = document.getElementById(targetId || ("off_stop_" + stopId));
+    if (box) box.innerHTML = '<div class="kmbeta dim">讀取中…</div>';
+    return ready(state.route).then(function (h) {
+        var args = argsFor({stopId: stopId});
+        if (!args) throw new Error("no bsi：此站未綁定九巴官方站位");
+        return h.call("kmb.eta", args);
+    }).then(function (res) {
+        if (box) box.innerHTML = detailHtml(stopId, res);
+        return res;
+    }).catch(function (e) {
+        var msg = String(e && e.message ? e.message : e);
+        if (box) box.innerHTML = '<div class="kmbeta err">' + esc(msg) + '</div>';
+        throw e;
+    });
+}
+
+/** Settings switch (首頁設置). */
+function enable() {
+    if (timer) return true;
+    if (!available()) return false;
+    setButton(true);
+    start();
+    tick();
+    return true;
+}
+
+function disable() {
+    stop();
+    setButton(false);
+    return false;
+}
+
+
+/* ------------------------------------------------- mode B: distance adapter */
+
+var distCache = {};
+var adapterName = null;
+
+/** Remember which route this page shows (needed even when polling is off). */
+function setRoute(route) {
+    if (route) state.route = String(route);
+    return state.route;
+}
+
+/**
+ * Nearest bus to one stop, measured by the operator (metres).
+ * get_ETA reports `dis` per arriving bus; the closest one is the bus we are
+ * trying to put on the map.
+ * @param {string} stopId - eta6 stop id
+ * @param {number} [maxAge] - cache age in ms
+ * @return {Promise<{dis:number,item:Object}|null>}
+ */
+function nearest(stopId, maxAge) {
+    var cached = distCache[stopId];
+    if (cached && Date.now() - cached.ts < (maxAge || 25000)) return Promise.resolve(cached.hit);
+    var args = argsFor({stopId: stopId});
+    if (!args) return Promise.resolve(null);
+    return ready(state.route).then(function (h) {
+        return h.call("kmb.eta", args);
+    }).then(function (res) {
+        var rows = (res && res.data && res.data.response) || [];
+        var best = null;
+        rows.forEach(function (item) {
+            if (item.dis === null || item.dis === undefined || item.dis === "") return;
+            var d = Number(item.dis);
+            if (!best || d < best.dis) best = {dis: d, item: item};
+        });
+        distCache[stopId] = {ts: Date.now(), hit: best};
+        return best;
+    }).catch(function () { return null; });
+}
+
+/**
+ * Register the "kmb-official" adapter with bus-position.js. Mode B then places
+ * the bus from measured metres instead of inferred time.
+ * @return {string|null} adapter name, or null when nothing can be registered
+ */
+function distanceAdapter() {
+    if (!global.BusPosition || !global.BusPosition.registerAdapter) return null;
+    if (!adapterName) {
+        global.BusPosition.registerAdapter("kmb-official", {
+            locate: function (req) {
+                return nearest(req.stopId).then(function (hit) {
+                    if (!hit || hit.dis === null) return null;
+                    return {distance: hit.dis, timestamp: Date.now()};
+                });
+            }
+        });
+        adapterName = "kmb-official";
+    }
+    return adapterName;
+}
+
 global.Eta7Tm = {
     available: available,
     ready: ready,
     toggle: toggle,
+    probe: probe,
+    setRoute: setRoute,
+    nearest: nearest,
+    distanceAdapter: distanceAdapter,
+    enable: enable,
+    disable: disable,
     setRows: setRows,
     noteUpdate: noteUpdate,
     isOn: function () { return !!timer; },

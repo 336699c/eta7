@@ -69,7 +69,31 @@ function dayOf(ts){
 	return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 function isPoint(p){
-	return !!p && isFinite(p.lat) && isFinite(p.lng) && !(p.lat === 0 && p.lng === 0);
+	if(!p || p.lat == null || p.lng == null || p.lat === "" || p.lng === "") return false;
+	if(!isFinite(p.lat) || !isFinite(p.lng)) return false;
+	// `isFinite(null)` is true, so a missing coordinate would otherwise pass as
+	// a vertex at (0, 0) and drag the poly-line across the globe
+	return !(+p.lat === 0 && +p.lng === 0);
+}
+
+/**
+ * Replace unknown stop coordinates by a known neighbour, so a route with a few
+ * unresolvable stop ids still yields a usable poly-line and stop projection.
+ */
+function fillStopCoords(coords){
+	var out = (coords || []).slice();
+	var lastKnown = null;
+
+	for(var i = 0; i < out.length; i++){
+		if(isPoint(out[i])) lastKnown = {lat: +out[i].lat, lng: +out[i].lng};
+		else if(lastKnown) out[i] = {lat: lastKnown.lat, lng: lastKnown.lng};
+	}
+	lastKnown = null;
+	for(var j = out.length - 1; j >= 0; j--){
+		if(isPoint(out[j])) lastKnown = out[j];
+		else if(lastKnown) out[j] = {lat: +lastKnown.lat, lng: +lastKnown.lng};
+	}
+	return out;
 }
 
 var EARTH_R = 6371008.8;
@@ -528,37 +552,94 @@ function stopsFromSnapshot(snapshot, nStops){
 /**
  * Group the ETAs of every stop into buses.
  *
- * The feed carries no bus id, but it is ordered: a bus that is still upstream
- * of stop i also appears at stop i+1, while a bus that already passed stop i
- * only appears further down. The tail of each stop's ETA list is therefore the
- * same queue of buses, so consecutive stops are aligned from the end.
+ * The feed carries no bus id, and a stop only publishes its next few arrivals
+ * (KMB and CTB both truncate the list at three), so a bus does not keep its
+ * place in the list from one stop to the next: one that is already between stop
+ * i and i+1 is missing from stop i's list altogether, and one that just arrived
+ * at stop i is missing from i+1's. Aligning the lists by index therefore
+ * splices together rows of different buses - with three rows at every stop it
+ * produced three "buses" that each carried the first stop's ETA, which is why
+ * every marker was drawn at the origin.
+ *
+ * A bus is matched on *time* instead: its ETA at the next stop has to be about
+ * one leg duration later than its ETA at the stop it is coming from. A row
+ * without such a predecessor belongs to a bus that is already past that stop,
+ * so it starts a track of its own. A track without a successor is not dropped:
+ * the bus is between two stops (and may have no ETA published for the next one
+ * at all, on an express leg), so it simply keeps its last ETA until that is in
+ * the past.
  *
  * The company of each row is kept per stop, because a joint KMB+CTB route
  * publishes both operators' buses in the same list and the map has to draw the
  * matching operator icon for each of them.
  * @param {Array<Array<{ts:number,co:string}>>} perStop - ascending per stop
- * @return {Array<object>} tracks, each `{eta:{stopIndex:ts}, co:{stopIndex:company}}`
+ * @param {Array<{seconds:number,source:string}>} legs - leg durations used as the prior
+ * @param {number} nStops - number of stops of the variant
+ * @param {number} now - reference time: a track whose last ETA is in the past is gone
+ * @return {Array<object>} tracks, each `{eta:{stopIndex:ts}, co:{stopIndex:company}, lastStop}`
  */
-function buildTracks(perStop){
+function buildTracks(perStop, legs, nStops, now){
 	var tracks = [];
+	// window around the expected travel time of the gap between the two stops
+	var LO = 0.35, HI = 4;
 
-	perStop.forEach(function (etas, si){
-		if(!etas.length) return;                 // no data for this stop: keep state
+	/** Travel time of the stops between two indices, in ms. */
+	function expectedMs(from, to){
+		var total = 0;
+		for(var i = from; i < to; i++) total += ((legs[i] ? legs[i].seconds : 90)) * 1000;
+		return total > 0 ? total : 90000;
+	}
 
-		if(tracks.length < etas.length){
-			while(tracks.length < etas.length) tracks.unshift({eta: {}, co: {}});
-		}
-		var start = tracks.length - etas.length;  // tail alignment
+	for(var si = 0; si < perStop.length && si < nStops; si++){
+		var etas = perStop[si];
+		if(!etas.length) continue;                 // no data for this stop: keep state
+
+		// buses known at an earlier stop, ordered by their ETA there; the
+		// assignment is kept monotonic, so a later row never takes an earlier bus
+		var prev = tracks.filter(function (t){ return t.lastStop != null; })
+			.sort(function (a, b){ return a.eta[a.lastStop] - b.eta[b.lastStop]; });
+		var used = [];
+		var minK = 0;
 		var next = [];
 
-		for(var k = 0; k < etas.length; k++){
-			var t = tracks[start + k];
-			t.eta[si] = etas[k].ts;
-			t.co[si] = etas[k].co;
-			next.push(t);
+		for(var j = 0; j < etas.length; j++){
+			var row = etas[j];
+			var match = null, bestMiss = Infinity, bestK = -1;
+
+			// best of the plausible predecessors: the gap closest to one leg,
+			// so the bus that has already dropped out of the previous list is
+			// not mistaken for the one right behind it
+			for(var k = minK; k < prev.length; k++){
+				if(used[k]) continue;
+				var t = prev[k];
+				var want = expectedMs(t.lastStop, si);
+				var diff = row.ts - t.eta[t.lastStop];
+				if(diff < want * LO || diff > want * HI) continue;
+				var miss = Math.abs(diff - want);
+				if(miss < bestMiss){ bestMiss = miss; match = t; bestK = k; }
+			}
+			if(match){
+				used[bestK] = true;
+				minK = bestK;
+			}else{
+				match = {eta: {}, co: {}};
+			}
+
+			match.eta[si] = row.ts;
+			match.co[si] = row.co;
+			match.lastStop = si;
+			next.push(match);
 		}
+
+		// keep the buses that are still on the road although this stop does not
+		// list them any more (they left its predecessor and are on their way)
+		prev.forEach(function (t, k){
+			if(used[k]) return;
+			if(t.eta[t.lastStop] > now) next.push(t);
+		});
+
 		tracks = next;
-	});
+	}
 
 	return tracks;
 }
@@ -663,8 +744,9 @@ BusPosition.prototype.loadGeometry = function (){
 	if(this.geometry) return Promise.resolve(this.geometry);
 
 	var fallback = function (){
-		var g = RouteGeometry.fromStops(ctx.stopCoords);
-		g.projectStops(ctx.stopCoords);
+		var coords = fillStopCoords(ctx.stopCoords);
+		var g = RouteGeometry.fromStops(coords);
+		g.projectStops(coords);
 		self.geometry = g;
 		return g;
 	};
@@ -674,7 +756,7 @@ BusPosition.prototype.loadGeometry = function (){
 	}
 
 	return RouteGeometry.fromWaypoints(ctx.gtfsId, ctx.dir).then(function (g){
-		g.projectStops(ctx.stopCoords);
+		g.projectStops(fillStopCoords(ctx.stopCoords));
 		self.geometry = g;
 		return g;
 	}).catch(function (error){
@@ -694,17 +776,42 @@ BusPosition.prototype._legMetres = function (legIndex){
 	return d > 0 ? d : null;
 };
 
-/** Distance/speed model for a leg: the last-resort duration. */
+/**
+ * Distance/speed model for a leg: the last-resort duration.
+ *
+ * Only the minimum is enforced: a leg is as long as its distance takes, and an
+ * express leg of 20 km really is an hour at the assumed speed. Capping it at
+ * `maxLegSeconds` would shrink the whole route and put every bus on such a leg
+ * close to its next stop.
+ */
 BusPosition.prototype._modelLeg = function (legIndex){
 	var d = this._legMetres(legIndex);
-	var sec = d != null ? d / this.config.assumedSpeedMps : 90;
-	return clamp(sec, this.config.minLegSeconds, this.config.maxLegSeconds);
+	if(d == null) return 90;
+	return Math.max(d / this.config.assumedSpeedMps, this.config.minLegSeconds);
 };
+
+/** The whole route modelled from the geometry, used as the prior of the tracks. */
+BusPosition.prototype._modelLegs = function (){
+	var legs = [];
+	for(var i = 0; i < this.ctx.stops.length - 1; i++){
+		legs.push({seconds: this._modelLeg(i), source: "model"});
+	}
+	return legs;
+};
+
+/** A leg duration is only accepted when it is plausible for its leg length. */
+var SNAP_LEG_LO = 0.4, SNAP_LEG_HI = 2.5;
 
 /**
  * Travel-time table of the whole route.
  * Priority per leg: locally observed samples -> ETA differences of this
  * snapshot -> distance/speed model.
+ *
+ * The snapshot value is a difference between two rows of the same bus, so it is
+ * only trusted when it is plausible for the leg: a row matched against the bus
+ * in front of it would otherwise shorten the leg, and a route whose legs add up
+ * to less than the published remaining time pushes every bus back to the first
+ * stop (see _etaOffset).
  */
 BusPosition.prototype._legDurations = function (tracks){
 	var nStops = this.ctx.stops.length;
@@ -714,7 +821,7 @@ BusPosition.prototype._legDurations = function (tracks){
 	// samples from the current snapshot: any bus with an ETA at both stops
 	var samples = [];
 	for(var k = 0; k < nStops - 1; k++) samples.push([]);
-	tracks.forEach(function (t){
+	(tracks || []).forEach(function (t){
 		for(var i = 0; i < samples.length; i++){
 			var a = t.eta[i], b = t.eta[i + 1];
 			if(!a || !b || b <= a) continue;
@@ -723,15 +830,17 @@ BusPosition.prototype._legDurations = function (tracks){
 	});
 
 	for(var i = 0; i < nStops - 1; i++){
+		var model = this._modelLeg(i);
 		var stored = this.store.legMedian(this.ctx.key, i);
 		var snap = samples[i].length ? median(samples[i]) : null;
+		if(snap != null && (snap < model * SNAP_LEG_LO || snap > model * SNAP_LEG_HI)) snap = null;
 
 		if(stored != null){
 			legs.push({seconds: clamp(stored, this.config.minLegSeconds, this.config.maxLegSeconds), source: "history"});
 		}else if(snap != null){
 			legs.push({seconds: clamp(snap, this.config.minLegSeconds, this.config.maxLegSeconds), source: "snapshot"});
 		}else{
-			legs.push({seconds: this._modelLeg(i), source: "model"});
+			legs.push({seconds: model, source: "model"});
 		}
 	}
 	return legs;
@@ -982,7 +1091,14 @@ BusPosition.prototype._finish = function (position, offset, legs){
 	position.legProgressPct = Math.round(fraction * 100);
 	position.distanceAlongM = Math.round(arc);
 	position.routeLengthM = Math.round(total);
-	position.routeFraction = total > 0 ? round(arc / total, 4) : 0;
+	if(total > 0){
+		position.routeFraction = round(arc / total, 4);
+	}else{
+		// no usable geometry (waypoint file and stop coordinates both missing):
+		// fall back to the position between the stops so the panel still shows
+		// progress along the route - there is no map point without coordinates
+		position.routeFraction = round(clamp01((legIndex + fraction) / Math.max(1, nStops - 1)), 4);
+	}
 	position.routeProgressPct = Math.round(position.routeFraction * 100);
 
 	if(g && total > 0){
@@ -1076,7 +1192,9 @@ BusPosition.prototype.update = function (snapshot, options){
 
 	return this.loadGeometry().then(function (geometry){
 		var perStop = stopsFromSnapshot(snapshot, ctx.stops.length);
-		var tracks = buildTracks(perStop);
+		// the modelled legs are the prior that decides which rows belong to the
+		// same bus; the travel-time table then refines them
+		var tracks = buildTracks(perStop, self._modelLegs(), ctx.stops.length, now);
 		var legs = self._legDurations(tracks);
 
 		self._record(tracks, perStop, now);

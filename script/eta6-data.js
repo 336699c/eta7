@@ -440,7 +440,9 @@ function build(index, routeStop, stops, stopRoutes, operatorMap, nearby, nlbList
             fares: fareArray(v.fares, (v.stops || []).length),
             freq: toFreq(v),
             tdRouteId: v.tdRouteId || null,
-            gtfsId: null      // eta6 has no hkbus waypoint id; the map falls back to stop points
+            // route-waypoints files are named by the TD route id, which is what
+            // eta6 publishes as tdRouteId; null keeps the stop-point fallback
+            gtfsId: v.tdRouteId || null
         };
         if (cos.indexOf("nlb") >= 0) entry.nlbId = nlbIdFor(v);
         routeList[vid] = entry;

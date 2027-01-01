@@ -170,9 +170,14 @@
             if (seen[code]) return;
             seen[code] = 1;
             var data = rec.data || {};
+            // 九巴站名 can come from the worker (official YL941 style names);
+            // Eta7 falls back to the eta6 name when nothing is cached yet.
+            var official = global.Eta7
+                ? global.Eta7.displayName({name_tc: data.name_tc, name_en: data.name_en}, "zh")
+                : data.name_tc;
             SE.stops.push({
                 code: code,
-                name_tc: preferredName(rec, "zh") || data.name_tc || code,
+                name_tc: preferredName(rec, "zh") || official || code,
                 name_en: preferredName(rec, "en") || data.name_en || "",
                 ids: unique([code].concat(rec.alt || [])),
                 rt: rec.rt || [],

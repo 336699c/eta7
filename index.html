@@ -7,6 +7,7 @@
     <link rel="icon" type="image/x-icon" href="icon/icon.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="script/utils.js"></script>
+    <script src="script/eta7-config.js"></script>
     <script src="script/eta6-data.js"></script>
     <script src="script/hk-bus-crawling-converter.js"></script>
 
@@ -496,6 +497,7 @@
                             <select id="stop-id-mode" class="btn" style="width: 100%;">
                                 <option value="company">巴士公司編號</option>
                                 <option value="code">3 位站位編號</option>
+                                <option value="kmb">KMB stop（YL941 / YU03-T-1000-0）</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -505,6 +507,18 @@
                                 <option value="ctb">城巴站名</option>
                                 <option value="kmb">九巴站名</option>
                             </select>
+                        </div>
+                        <div class="form-group">
+                            <div class="checkbox-group">
+                                <input type="checkbox" id="kmb-official-name">
+                                <label for="kmb-official-name">九巴站名使用官網名稱</label>
+                            </div>
+                            <small style="color:#7f8c8d;">關閉則使用 eta6 / 政府開放數據站名</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="api-key">Cloudflare API Key</label>
+                            <input type="password" id="api-key" placeholder="hket_..." autocomplete="off">
+                            <small id="api-key-status" style="color:#7f8c8d;">未連接 Cloudflare</small>
                         </div>
                     </div>
                 </div>
@@ -623,6 +637,17 @@
         function showSettings() {
             loadSettings();
             document.getElementById('settings-modal').style.display = 'flex';
+            const status = document.getElementById('api-key-status');
+            status.textContent = '檢測中…';
+            Eta7.detect().then(function (info) {
+                const label = {
+                    'standalone': '未連接 Cloudflare（僅 eta6 靜態資料）',
+                    'cloudflare': '已連接 Cloudflare',
+                    'cloudflare+tm': '已連接 Cloudflare + Tampermonkey'
+                }[info.mode] || info.mode;
+                status.textContent = label + (info.cloudflare_error ? '：' + info.cloudflare_error : '');
+                status.style.color = info.mode === 'standalone' ? '#7f8c8d' : '#27ae60';
+            });
         }
         
         function closeModal(modalId) {
@@ -660,6 +685,9 @@
 
             const coopStopName = localStorage.getItem('coopStopName') || 'auto';
             document.getElementById('coop-stop-name').value = coopStopName;
+
+            document.getElementById('kmb-official-name').checked = Eta7.useOfficialName();
+            document.getElementById('api-key').value = Eta7.apiKey();
             
             const languageGroup = document.getElementById('language-group');
             if (bilingual) {
@@ -683,6 +711,8 @@
             localStorage.setItem('stopNumber', stopNumber);
             localStorage.setItem('stopIdMode', stopIdMode);
             localStorage.setItem('coopStopName', coopStopName);
+            localStorage.setItem('kmbOfficialName', document.getElementById('kmb-official-name').checked);
+            Eta7.setApiKey(document.getElementById('api-key').value);
             
             closeModal('settings-modal');
             alert('設置已保存！');
@@ -734,7 +764,7 @@ function renderBookmarks() {
             <div class="bookmark-content">
                 <div class="station-info">
                     <div class="station-name">${bookmark.name}</div>
-                    <div class="station-additional">${bookmark.stops.map(g => BusCrawling.getStopData(g[0]).name_tc).join("<br>")}</div>
+                    <div class="station-additional">${bookmark.stops.map(g => Eta7.displayName(BusCrawling.getStopData(g[0]), 'tc')).join("<br>")}</div>
                 </div>
                 <div class="bus-info">
                     <ul class="bus-list" id="bus_list_${i}">

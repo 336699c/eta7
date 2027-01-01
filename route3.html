@@ -256,6 +256,44 @@ button.TimerSettingsLong{
 	width:70px;
 }
 
+/* 官方（九巴官網）ETA：時間 + 距離 + ol/無障礙等細節 */
+td.eta.official{
+	padding: 0 4px;
+	white-space: nowrap;
+}
+.kmbeta{
+	font-size: 11px;
+	line-height: 1.25;
+	color: #334155;
+	border-left: 2px solid #e2e8f0;
+	padding-left: 5px;
+	margin: 1px 0;
+}
+.kmbeta b{
+	font-size: 12px;
+	color: #0f172a;
+	display: block;
+}
+.kmbeta-dis{
+	color: #0284c7;
+	font-weight: 600;
+}
+.kmbeta-meta{
+	color: #94a3b8;
+	display: block;
+}
+.kmbeta.dim{ color: #cbd5e1; }
+.kmbeta.err{ color: #e74c3c; }
+button.OfficialETA{
+	margin-left: 4px;
+	filter: grayscale(100%);
+	opacity: 0.6;
+}
+button.OfficialETA.on{
+	filter: none;
+	opacity: 1;
+}
+
 button.bookmark{
 	text-align: left; width:100%; border:1px
 }
@@ -336,6 +374,157 @@ button.footerButton{
 	display:flex;
 	flex:5;
 }
+
+/* bus position panel: where one bus is on the route. Mode A estimates it from
+   the ETA timestamps, mode B from an external distance provider. */
+div.buspos_panel{
+	background-color:#f7f7f7;
+	width:100%;
+	box-sizing:border-box;
+	border-bottom:1px solid #d5d5d5;
+	font-family:'Helvetica';
+}
+
+div.buspos_panel.hidden{
+	display:none;
+}
+
+div.buspos_head{
+	display:flex;
+	align-items:center;
+	padding:6px 10px 0 10px;
+}
+
+label.buspos_title{
+	flex:1;
+	min-width:0;
+	font-size:13px;
+	font-weight:bold;
+	color:#222;
+	white-space:nowrap;
+	overflow:hidden;
+	text-overflow:ellipsis;
+}
+
+button.buspos_mode{
+	font-size:11px;
+	padding:2px 8px;
+	margin-left:4px;
+	border:1px solid #bbb;
+	border-radius:10px;
+	background-color:#fff;
+	color:#555;
+}
+
+button.buspos_mode.active{
+	background-color:#66e;
+	border-color:#66e;
+	color:#fff;
+}
+
+div.buspos_bar{
+	position:relative;
+	height:10px;
+	margin:5px 10px 3px 10px;
+	background-color:#dcdcdc;
+	border-radius:5px;
+}
+
+div.buspos_fill{
+	position:absolute;
+	left:0;
+	top:0;
+	bottom:0;
+	width:0;
+	background-color:#66e;
+	border-radius:5px;
+	transition:width 0.6s linear;
+}
+
+div.buspos_ticks{
+	position:absolute;
+	left:0;
+	right:0;
+	top:0;
+	bottom:0;
+}
+
+div.buspos_ticks div{
+	position:absolute;
+	top:1px;
+	bottom:1px;
+	width:1px;
+	background-color:#a8a8a8;
+}
+
+div.buspos_marker{
+	position:absolute;
+	top:-3px;
+	left:0;
+	width:16px;
+	height:16px;
+	margin-left:-8px;
+	box-sizing:border-box;
+	border-radius:50%;
+	background-color:#fff;
+	border:3px solid #e33;
+	transition:left 0.6s linear;
+	display:none;
+}
+
+div.buspos_meta{
+	padding:0 10px 6px 10px;
+	font-size:11px;
+	color:#555;
+	white-space:nowrap;
+	overflow:hidden;
+	text-overflow:ellipsis;
+}
+
+div.buspos_dot{
+	width:16px;
+	height:16px;
+	box-sizing:border-box;
+	border-radius:50%;
+	background-color:#fff;
+	border:3px solid #e33;
+}
+
+/* bus icon on the map: the operator PNG, grey while the position is only
+   derived from the ETA timestamps */
+img.buspos_mapicon{
+	width:26px;
+	height:26px;
+	display:block;
+}
+
+img.buspos_mapicon.est{
+	filter:grayscale(1);
+	opacity:0.85;
+}
+
+img.buspos_headicon{
+	width:20px;
+	height:20px;
+	margin-right:6px;
+	flex:0 0 auto;
+}
+
+img.buspos_headicon.est{
+	filter:grayscale(1);
+	opacity:0.85;
+}
+
+button.buspos_close{
+	flex:0 0 auto;
+	margin-left:4px;
+	padding:0 6px;
+	border:none;
+	background:transparent;
+	color:#777;
+	font-size:13px;
+	line-height:16px;
+}
 </style>
 
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.1/jquery.min.js"></script>
@@ -350,6 +539,21 @@ button.footerButton{
 </div>
 <div class="variant_panel" id="variant_panel">
 	<div id="variant_list"></div>
+</div>
+<div class="buspos_panel hidden" id="buspos_panel">
+	<div class="buspos_head">
+		<img class="buspos_headicon" id="buspos_headicon" alt="">
+		<label class="buspos_title" id="buspos_title">車輛位置</label>
+		<button class="buspos_mode active" data-mode="eta">ETA 估算</button>
+		<button class="buspos_mode" data-mode="api">距離</button>
+		<button class="buspos_close" id="buspos_close" title="關閉">✕</button>
+	</div>
+	<div class="buspos_bar">
+		<div class="buspos_ticks" id="buspos_ticks"></div>
+		<div class="buspos_fill" id="buspos_fill"></div>
+		<div class="buspos_marker" id="buspos_marker"></div>
+	</div>
+	<div class="buspos_meta" id="buspos_meta">—</div>
 </div>
 <div class="tab_panel">
 	<div class="tab active" data-view="ROUTESTOP" id="TAB_ROUTESTOP">路線</div>
@@ -382,10 +586,13 @@ button.footerButton{
 
 </div>
 
+<script src="script/eta7-config.js"></script>
+<script src="script/eta7-tm.js"></script>
 <script src="script/eta6-data.js"></script>
 <script src="script/hk-bus-crawling-converter.js"></script>
 <script src="script/utils.js"></script>
 <script src="script/bundles.js"></script>
+<script src="script/bus-position.js"></script>
 
 <script>
 var element_init = {"ROUTEMAP":false,"TEST":1}
@@ -434,7 +641,7 @@ bookmarks.forEach((data,i)=>{
 	var but = Row.insertCell(0).appendChild(document.createElement('button'));
 	but.className = "bookmark";
 	but.innerHTML = `<pre style="display: inline;font-size:20px;">書簽${i} </pre>
-	<label style="display: inline;font-size:10px;"> ${data.stops.map(w=>BusCrawling.getStopData(w[0]).name_tc).join("、<br>")} </label>`
+	<label style="display: inline;font-size:10px;"> ${data.stops.map(w=>Eta7.displayName(BusCrawling.getStopData(w[0]),'tc')).join("、<br>")} </label>`
 
 	but.addEventListener('click', function() {
 		var bookmarks = localStorage.getItem('bookmarks') || "[]";
@@ -446,7 +653,7 @@ bookmarks.forEach((data,i)=>{
 			bookmarks.push({name:`書簽 ${i}`,stops:[BusCrawling.getSameStop(xid)]});
 		}
 		localStorage.setItem('bookmarks', JSON.stringify(bookmarks));
-		alert(`已新增 ${BusCrawling.getStopData(xid).name_tc} 至書簽#${i}`);
+		alert(`已新增 ${Eta7.displayName(BusCrawling.getStopData(xid),'tc')} 至書簽#${i}`);
 		document.getElementById("overlay").style.display = "none";
 	})
     });
@@ -462,7 +669,16 @@ function overlay_off(){
 <script>
 var BusCrawling = new BusCrawling();
 var BusCrawlingData;
-BusCrawling.data().then(res=>{BusCrawlingData=res;regen()});
+BusCrawling.data().then(res=>{
+	BusCrawlingData = res;
+	// KMB official names live in the worker; load them before the first render
+	// so the table never flashes eta6 names first.
+	var key = decodeURI(document.location.href.split("?")[1] || "");
+	var rec = res.routeList[key];
+	var co = (rec && rec.co ? rec.co.join("+") : "").toLowerCase();
+	if(!rec || !rec.route || co.indexOf("kmb") < 0 || !Eta7.hasKey())return regen();
+	return Eta7.kmbMeta(rec.route).then(regen, regen);
+});
 
 var ETAList = new ETAList();
 var RT_dt = {};
@@ -478,10 +694,9 @@ const lang2 = lang=="tc"?"zh":lang;
 const stopIdMode = localStorage.getItem('stopIdMode') || "company";
 const coopStopName = localStorage.getItem('coopStopName') || "auto";
 
-/**
- * Stop name for one row. Coop routes can take the CTB or KMB published name;
- * per-operator names only exist for English.
- */
+/** Stop name for one row. Coop routes can take the CTB or KMB published name;
+ * per-operator names only exist for English. With a worker key, KMB stops can
+ * additionally use the official name from search.kmb.hk (YL941 style). */
 function stopNameFor(id){
 	var rec = BusCrawlingData.stopList[id];
 	if(coopStopName != "auto"){
@@ -490,7 +705,7 @@ function stopNameFor(id){
 		var name = byCo && (typeof byCo == "string" ? byCo : byCo[lang2]);
 		if(name)return name;
 	}
-	return rec.name[lang2];
+	return Eta7.displayName(rec, lang2, id) || (rec && rec.name[lang2]) || "";
 }
 
 /** "Fare: $8.8 / $9.4" – every fare that applies from this stop. */
@@ -510,6 +725,13 @@ function fareLabel(i){
  */
 function stopCodeLabel(i, fallback){
 	if(localStorage.getItem('stopNumber') !== 'true')return "";
+	if(stopIdMode == "kmb"){
+		// KMB's own pairing: the short pole code published in its stop name
+		// (YL941) and the bsi code its ETA token is signed with (YU03-T-1000-0).
+		var id = RT_dt.stops[i] || fallback;
+		var kmb = Eta7.stopIds(BusCrawlingData.stopList[id], "kmb", id, id);
+		return kmb.text || "";
+	}
 	var byCo = stopIdMode == "code" ? (RT_dt.codesByCo || {}) : (RT_dt.stopsByCo || {});
 	var values = [];
 	Object.keys(byCo).forEach(function(c){
@@ -554,6 +776,10 @@ function regen(){
 	RT_dt.codesByCo = RT_dt.data.codesByCo || {};
 	RT_dt.fares = RT_dt.data.fares || [];
 	RT_dt.co = RT_dt.data.co.join("+").toUpperCase();
+	// line up this variant with the worker's KMB stop list (by direction+length)
+	if(window.Eta7 && Eta7.hasKey()){
+		Eta7.bindStops(RT_dt.route, RT_dt.bound, RT_dt.serviceType, RT_dt.stops);
+	}
 	RT_dt.cos = RT_dt.data.co;
 	RT_dt.repeat = RT_dt.stops.filter((w,i)=>RT_dt.stops.indexOf(w) != i);
 	console.log(RT_dt.repeat);
@@ -570,7 +796,8 @@ function regen(){
 	let oppositeKey = BusCrawling.getOppositeVariant(RT_dt.cos,RT_dt.route,RT_dt.bounds[RT_dt.cos[0]]);
 	if(oppositeKey)s3.innerHTML = `<a href="route3.html?${oppositeKey}"><button class="rev"><img src="/eta7/icon/route_rev.png" class="img2"></button></a>`
 	
-	s4.innerHTML = `<button class="TimerSettings" id="TimerSettings" onclick="TimerSettings()"><img src="/eta7/icon/time_cd.png" class="TimerDisplay img2"></button>`
+	s4.innerHTML = `<button class="TimerSettings" id="TimerSettings" onclick="TimerSettings()"><img src="/eta7/icon/time_cd.png" class="TimerDisplay img2"></button>` +
+		(window.Eta7Tm && (Eta7Tm.available() || (window.Eta7 && Eta7.hasKey())) ? `<button class="OfficialETA" id="official_eta_btn" onclick="Eta7Tm.toggle()">🚌</button>` : ``)
 	document.title = `${RT_dt.route}  ${RT_dt.data.dest.zh}`;
 	s2.innerHTML = `<label style="font-family: 'Helvetica';font-size:0.9em"><b>${RT_dt.route.padEnd(4," ")}</b> <label style="font-size:0.75em"><small><small>${_bundles.to[lang]} </small></small>${RT_dt.data.dest[lang2]}</label></label>`
 	s1.className ="s1";
@@ -603,10 +830,12 @@ function regen(){
 
 		s.innerHTML = `<button onclick="click2('${w}', ${i+1}, ${RT_dt.costops?"'"+RT_dt.costops[i]+"'":""})" class="rss"><table class="stoptable"><td class="stopid2"><label class="stopid">${i+1}</label></td><td class="stopname3">
 			<label class="stopname2"><big>${displayName[0]}</big>${fareLabel(i)}<br><small><small>${displayName[1]} ${stopCodeLabel(i, w)}</small></small></label></td></div>
-			<td class="bus" id="bus_${w}_${i+1}"> </td><td class="eta" id="eta_${w}_${i+1}"></td></table></button><div id="stop_${w}">`
+			<td class="bus" id="bus_${w}_${i+1}"> </td><td class="eta" id="eta_${w}_${i+1}"></td><td class="eta official" id="off_${w}_${i+1}"></td></table></button><div id="stop_${w}">`
 	});
 	getETA();
 	renderVariantSelector(routeKey);
+	// bus position: geometry + first estimate once the ETA rows exist
+	if(typeof BusPosUI !== "undefined")BusPosUI.init();
 }
 
 /**
@@ -721,6 +950,14 @@ function apply_eta(s){
 		
 		document.getElementById("eta_"+w.stop+"_"+w.seq).innerHTML = w.formatETAString({mode:TimeDisplay?1:0, cos:RT_dt.cos.length>1, small:true});
 	});
+
+	// official KMB ETA (distance) for exactly the stops showing a bus icon
+	if(window.Eta7Tm && Eta7Tm.isOn()){
+		var offRows = [];
+		s.forEach(w=>{ if(w.route_bus >= 1) offRows.push({key: w.stop+"_"+w.seq, stopId: w.stop, seq: w.seq}); });
+		Eta7Tm.setRows(RT_dt.route, offRows);
+		Eta7Tm.noteUpdate();
+	}
 }
 
 //MODE 1 
@@ -808,7 +1045,7 @@ function iframe_map_handler(s,t=null){
 		__MARKER_STATS.markers.push(marker2);
 		points.push([currstopdata.lat, currstopdata.long]);
 	
-		var popup = marker2.bindPopup((id+1)+". "+currstopdata.name_tc);
+		var popup = marker2.bindPopup((id+1)+". "+Eta7.displayName(currstopdata,'tc'));
 		marker2.on('click',function(){
 			if(__MARKER_STATS.stopClicked&&__MARKER_STATS.stopClicked.stop==w){
 				changePage("ROUTESTOP",document.getElementById("TAB_ROUTESTOP"));
@@ -879,6 +1116,10 @@ setInterval(function (){
 	}catch(error){console.log(error)}
 	try{
 		if(TimeDisplay)$("#TimerSettings")[0].innerHTML= `<span>${_T.timeparse(new Date(),{mode:1})}</span>`;
+	}catch(error){console.log(error)}
+	try{
+		// bus position is recomputed on its own throttle (see BusPosUI.tick)
+		if(typeof BusPosUI !== "undefined")BusPosUI.tick();
 	}catch(error){console.log(error)}
 },1000);
 
@@ -961,6 +1202,328 @@ function getETA(){
 		}
 	}
 }
+</script>
+
+<script>
+/**
+ * Bus position panel.
+ *
+ * Mode A estimates the position from the ETA timestamps, mode B takes the
+ * distance to the stops around the bus from an external provider registered
+ * with BusPosition.registerAdapter(). Every bus is also written to localStorage
+ * (one record per bus), so the company estimate and the arrival observed while
+ * the page is open can be compared later - see bus-position.md.
+ */
+var BusPos = new BusPosition({mode: localStorage.getItem("busposMode") || "eta"});
+
+var BusPosUI = (function(){
+	var POLL_MS = 15000;
+	var STALE_MS = 120000;
+	var lastRun = 0;
+	var busy = false;
+	var ready = false;
+	var selectedId = null;          // bus opened from the map, null = panel closed
+	var lastPicked = null;
+	var ticksFor = null;
+	var busMarkers = {};            // bus id -> {marker, sig, pos}
+
+	function el(id){ return document.getElementById(id); }
+
+	/** "4分" / "1分20秒" / "25秒" */
+	function dur(sec){
+		sec = Math.max(0, Math.round(sec));
+		if(sec < 60)return sec + "秒";
+		var m = Math.floor(sec / 60), s = sec % 60;
+		return s ? m + "分" + s + "秒" : m + "分";
+	}
+
+	function setText(id, text){
+		var node = el(id);
+		if(node)node.textContent = text;
+	}
+
+	/** Route context handed to BusPosition, built from what route3 already has. */
+	function routeCtx(){
+		if(!RT_dt || !RT_dt.data || !RT_dt.stops || !RT_dt.stops.length)return null;
+		var coords = RT_dt.stops.map(function(id){
+			try{
+				var st = BusCrawling.getStopData(id);
+				return {lat: st.lat, lng: st.long};
+			}catch(e){
+				return null;
+			}
+		});
+		return {
+			key: RT_dt.data.key,
+			co: RT_dt.co,
+			route: RT_dt.route,
+			bound: RT_dt.bound,
+			serviceType: RT_dt.serviceType,
+			// same single direction letter the waypoint file name uses
+			dir: String((RT_dt.data.bound && RT_dt.data.bound[RT_dt.data.co[0]]) || "O").charAt(0),
+			gtfsId: RT_dt.data.gtfsId || null,
+			stops: RT_dt.stops,
+			stopCoords: coords
+		};
+	}
+
+	function stopName(i){
+		try{ return Eta7.displayName(BusCrawling.getStopData(RT_dt.stops[i]),'tc'); }
+		catch(e){ return "第" + (i + 1) + "站"; }
+	}
+
+	function init(){
+		try{
+			var ctx = routeCtx();
+			if(!ctx)return;
+
+			BusPos.setRoute(ctx);
+			ready = true;
+			lastRun = 0;
+			ticksFor = null;
+			close();                     // the box only appears after a bus is tapped on the map
+			setText("buspos_meta", "載入路綫幾何…");
+
+			BusPos.loadGeometry().then(function(){ tick(true); }, function(){ tick(true); });
+		}catch(e){
+			console.log("BusPosUI.init:", e);
+		}
+	}
+
+	function snapshot(){
+		if(typeof ETAList === "undefined")return [];
+		return BusPosition.snapshot(ETAList.byroute(RT_dt.cos, RT_dt.route, RT_dt.bounds));
+	}
+
+	function tick(force){
+		syncMap();                       // the map tab may have appeared since the last poll
+
+		if(!ready || busy)return;
+
+		var now = Date.now();
+		if(!force && now - lastRun < POLL_MS)return;
+
+		var snap;
+		try{ snap = snapshot(); }catch(e){ return; }
+
+		if(!snap.length){
+			if(!lastRun)render(null);
+			return;
+		}
+
+		lastRun = now;
+		busy = true;
+		BusPos.update(snap).then(function(state){
+			busy = false;
+			render(state);
+		}, function(error){
+			busy = false;
+			console.log("BusPosition:", error);
+		});
+	}
+
+	/** Bus opened from the map; keeps the last known reading while it is updated. */
+	function pick(state){
+		if(!selectedId)return null;
+
+		var list = (state && state.positions) || [];
+		for(var i = 0; i < list.length; i++){
+			if(list[i].id !== selectedId)continue;
+			list[i].seenAt = Date.now();
+			lastPicked = list[i];
+			return list[i];
+		}
+		if(lastPicked && Date.now() - (lastPicked.seenAt || 0) < STALE_MS)return lastPicked;
+		return null;
+	}
+
+	function renderTicks(state){
+		var box = el("buspos_ticks");
+		if(!box || !state.geometry || !state.geometry.lengthM)return;
+
+		var sig = state.geometry.lengthM + "|" + state.geometry.stopArc.length;
+		if(ticksFor === sig)return;
+		ticksFor = sig;
+
+		var total = state.geometry.lengthM;
+		box.innerHTML = state.geometry.stopArc.map(function(arc){
+			return '<div style="left:' + (arc / total * 100).toFixed(2) + '%"></div>';
+		}).join("");
+	}
+
+	function render(state){
+		syncMap();
+
+		var panel = el("buspos_panel");
+		if(!panel || panel.classList.contains("hidden"))return;
+
+		var fill = el("buspos_fill");
+		var dot = el("buspos_marker");
+		var pos = pick(state);
+
+		if(!pos){
+			close();
+			return;
+		}
+
+		renderTicks(state);
+
+		var pct = Math.max(0, Math.min(100, pos.routeFraction * 100));
+		if(fill)fill.style.width = pct.toFixed(2) + "%";
+		if(dot){
+			dot.style.display = "block";
+			dot.style.left = pct.toFixed(2) + "%";
+		}
+
+		// joint routes run both operators' buses: show whose bus this is
+		var lead = (RT_dt.cos && RT_dt.cos.length > 1 && pos.co) ? pos.co + " · " : "";
+		setText("buspos_title", lead + "下一站 " + (pos.nextStopIndex + 1) + ". "
+			+ stopName(pos.nextStopIndex) + " · " + dur(pos.remainingSec));
+
+		var icon = el("buspos_headicon");
+		if(icon){
+			icon.src = "/eta7/icon/" + iconName(pos) + ".png";
+			icon.className = "buspos_headicon" + (pos.source === "api" ? "" : " est");
+		}
+
+		var source;
+		if(pos.source === "api"){
+			source = "外部距離" + (pos.adapter ? "（" + pos.adapter + "）" : "");
+		}else if(BusPos.mode === "api"){
+			source = "ETA 估算（未設定外部距離 API）";
+		}else{
+			source = "ETA 估算";
+		}
+
+		var leg = "第 " + (pos.legIndex + 1) + "→" + (pos.legIndex + 2) + " 站已行 " + pos.legProgressPct + "%";
+		if(pos.legDurationSec)leg += "（段長 " + dur(pos.legDurationSec) + "）";
+
+		setText("buspos_meta", leg + " · 全程 " + pos.routeProgressPct + "% · " + source
+			+ " · 信心 " + Math.round((pos.confidence || 0) * 100) + "%");
+	}
+
+	/** Operator PNG for a bus; a joint route uses the company that runs it. */
+	function iconName(pos){
+		var co = String((pos && pos.co) || RT_dt.co || "").toUpperCase();
+		try{ return _T.busIMG({co: co, r: RT_dt.route}); }
+		catch(e){ return String(RT_dt.co || "KMB"); }
+	}
+
+	function iconSig(pos){
+		return iconName(pos) + "|" + (pos.source === "api" ? "live" : "est");
+	}
+
+	function busIcon(pos){
+		// grey while the position is only derived from the ETA timestamps
+		return L.divIcon({
+			className: "",
+			html: "<img class='buspos_mapicon" + (pos.source === "api" ? "" : " est")
+				+ "' src='/eta7/icon/" + iconName(pos) + ".png'>",
+			iconSize: [26, 26],
+			iconAnchor: [13, 13]
+		});
+	}
+
+	/**
+	 * Draw / move one bus icon per computed position and drop the icons of buses
+	 * that left the feed. Called every second and after every update, so the
+	 * icons also appear when the map tab is opened after the first estimate.
+	 */
+	function syncMap(){
+		var map = (typeof __MARKER_STATS !== "undefined" && __MARKER_STATS.map) || null;
+		if(!map || typeof L === "undefined")return;
+
+		var state = BusPos.last;
+		if(!state)return;
+
+		var seen = {};
+		state.positions.forEach(function(pos){
+			if(!isFinite(pos.lat) || !isFinite(pos.lng))return;
+			seen[pos.id] = true;
+
+			var entry = busMarkers[pos.id];
+			var sig = iconSig(pos);
+
+			if(!entry){
+				var marker = L.marker([pos.lat, pos.lng], {icon: busIcon(pos), zIndexOffset: 900});
+				marker.on("click", function(){ open(pos.id); });
+				marker.addTo(map);
+				busMarkers[pos.id] = {marker: marker, sig: sig, pos: pos};
+				return;
+			}
+			entry.marker.setLatLng([pos.lat, pos.lng]);
+			if(entry.sig !== sig){
+				entry.marker.setIcon(busIcon(pos));
+				entry.sig = sig;
+			}
+			entry.pos = pos;
+		});
+
+		Object.keys(busMarkers).forEach(function(id){
+			if(seen[id])return;
+			try{ map.removeLayer(busMarkers[id].marker); }catch(e){}
+			delete busMarkers[id];
+		});
+	}
+
+	function open(id){
+		selectedId = id || null;
+		lastPicked = null;
+		if(!selectedId){
+			close();
+			return;
+		}
+		var panel = el("buspos_panel");
+		if(panel)panel.classList.remove("hidden");
+
+		var pos = pick(BusPos.last);
+		if(pos)render(BusPos.last);
+	}
+
+	function close(){
+		selectedId = null;
+		lastPicked = null;
+
+		var panel = el("buspos_panel");
+		if(panel)panel.classList.add("hidden");
+	}
+
+	function setMode(mode){
+		BusPos.setMode(mode);
+		try{ localStorage.setItem("busposMode", mode); }catch(e){}
+		document.querySelectorAll("button.buspos_mode").forEach(function(btn){
+			if(btn.getAttribute("data-mode") === mode)btn.classList.add("active");
+			else btn.classList.remove("active");
+		});
+		tick(true);
+	}
+
+	document.querySelectorAll("button.buspos_mode").forEach(function(btn){
+		btn.addEventListener("click", function(){ setMode(btn.getAttribute("data-mode")); });
+	});
+
+	var closeBtn = el("buspos_close");
+	if(closeBtn)closeBtn.addEventListener("click", function(){ close(); });
+
+	// reflect the stored mode on first paint
+	if(BusPos.mode === "api"){
+		document.querySelectorAll("button.buspos_mode").forEach(function(btn){
+			btn.classList.toggle("active", btn.getAttribute("data-mode") === "api");
+		});
+	}
+
+	return {
+		init: init,
+		tick: tick,
+		setMode: setMode,
+		/** Open the box for one bus (id from a position, i.e. a map icon). */
+		open: open,
+		close: close,
+		/** Last computed state, for inspection in the console. */
+		position: function(){ return BusPos.last; },
+		instance: BusPos
+	};
+})();
 </script>
 
 </body>

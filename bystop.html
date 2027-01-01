@@ -166,6 +166,7 @@ label.ByStopDestName{
 	font-size:3vw;
 }
 </style>
+<script src="script/eta7-config.js"></script>
 <script src="script/eta6-data.js"></script>
 <script src="v13/script/main.js"></script>
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.1/jquery.min.js"></script>
@@ -275,6 +276,11 @@ var CHG=null;
 withEta6(()=>Eta6.legacy().then(d=>{
 _rtlist=d.rtlist;
 _stoplist=d.stoplist;
+// swap in 九巴官網站名 where the worker has already cached that route
+if(window.Eta7)Object.keys(_stoplist).forEach(k=>{
+	var dt=_stoplist[k]&&_stoplist[k].data;
+	if(dt&&dt.name_tc)dt.name_tc=Eta7.displayName(dt,"tc");
+});
 if(!input.CHG){main();return;}
 // CHG is a hand-maintained change-bus overlay, it is not part of the eta6 dataset
 httpGet("https://raw.githubusercontent.com/996633c/eta2/data/CHG.json",q=>{
